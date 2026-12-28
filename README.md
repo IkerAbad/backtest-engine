@@ -3,7 +3,7 @@
 [![CI](https://github.com/IkerAbad/backtest-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/IkerAbad/backtest-engine/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/backtest-engine.svg)](https://pypi.org/project/backtest-engine/)
 
-Event-driven backtesting engine that treats look-ahead bias as something to **prove absent**, not
+Event-driven backtesting engine that treats look-ahead bias as something to **test for**, not
 something to avoid by convention. The core is Rust, strategies are Python, and every reported result
 is reproduced against a future-masked replay before an HTML report is written.
 
@@ -137,7 +137,9 @@ schedules the fill for the next event of that symbol. A signal on bar `T` can ne
 strategy. It is refused by default (`strict_future_access=True`) and truncated at the clock in the
 detector's masked replay. The engine cannot inspect data that a strategy loads outside its context;
 if you precompute indicators in a separate pandas object, the detector has nothing to instrument.
-Use the engine's data view for anything you intend to publish.
+Use the engine's data view for anything you intend to publish. A pass means that this strategy, on
+this data and configuration, made the same decisions with the future hidden. It is a test, not a
+formal proof.
 
 ## Point-in-time data
 
@@ -226,7 +228,8 @@ with that bar's volume used for impact. Fractional shares are allowed.
 ## Example results
 
 `data/sample.csv`, moving average window 20, initial capital 1,000,000, 1 bp commission, 2 bps
-spread, 100 bps slippage at full participation, 252 periods per year:
+spread, 100 bps slippage at full participation, 252 periods per year. Sharpe ratios here and below
+use a zero risk-free rate:
 
 | Metric | With costs | Without costs |
 |---|---:|---:|
@@ -467,8 +470,8 @@ math, next-open execution and strict/masked modes (`cargo test`).
 In scope: event-driven simulation, point-in-time data, costs, look-ahead detection, walk-forward,
 HTML reporting, deterministic hashing.
 
-Out of scope: broker connections, paid data, portfolio optimisation, margin/borrow costs, dividends,
-corporate actions, taxes, intraday calendars and survivorship-bias-free universe construction. The
+Out of scope: broker connections, paid data, portfolio optimisation, margin/borrow costs, dividend
+cash flows (the real prices are already total-return adjusted), corporate actions, taxes, intraday calendars and survivorship-bias-free universe construction. The
 synthetic sample has one symbol; the real-data multi-asset case covers two. The engine supports
 arbitrary symbols and the portfolio accounting is per asset. Slippage is linear in participation, not
 a square-root impact model. The real-data CSVs are snapshots from Yahoo Finance and are used for

@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "backtest-engine"
 version = "0.2.0"
-description = "Event-driven backtesting engine that proves the absence of look-ahead bias"
+description = "Event-driven backtesting engine that tests strategies for look-ahead bias"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
