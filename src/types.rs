@@ -238,6 +238,33 @@ impl DataAccess {
     }
 }
 
+/// How slippage grows with the share of the bar's volume that a fill takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImpactModel {
+    #[default]
+    Linear,
+    SquareRoot,
+}
+
+impl ImpactModel {
+    pub fn name(self) -> &'static str {
+        match self {
+            ImpactModel::Linear => "linear",
+            ImpactModel::SquareRoot => "sqrt",
+        }
+    }
+
+    fn parse(name: &str) -> Result<Self, EngineError> {
+        match name {
+            "linear" => Ok(ImpactModel::Linear),
+            "sqrt" => Ok(ImpactModel::SquareRoot),
+            other => Err(EngineError::Config(format!(
+                "impact_model must be \"linear\" or \"sqrt\", got {other:?}"
+            ))),
+        }
+    }
+}
+
 /// Engine configuration. The defaults describe a small daily equity backtest
 /// with realistic but configurable frictions.
 #[pyclass(name = "EngineConfig")]
@@ -263,6 +290,7 @@ pub struct EngineConfig {
     pub masked: bool,
     #[pyo3(get)]
     pub strict_future_access: bool,
+    pub impact_model: ImpactModel,
 }
 
 #[pymethods]
@@ -278,7 +306,8 @@ impl EngineConfig {
         start_ts = None,
         end_ts = None,
         masked = false,
-        strict_future_access = true
+        strict_future_access = true,
+        impact_model = "linear"
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -292,8 +321,9 @@ impl EngineConfig {
         end_ts: Option<i64>,
         masked: bool,
         strict_future_access: bool,
-    ) -> Self {
-        Self {
+        impact_model: &str,
+    ) -> PyResult<Self> {
+        Ok(Self {
             initial_cash,
             commission_bps,
             commission_fixed,
@@ -304,7 +334,13 @@ impl EngineConfig {
             end_ts,
             masked,
             strict_future_access,
-        }
+            impact_model: ImpactModel::parse(impact_model)?,
+        })
+    }
+
+    #[getter(impact_model)]
+    fn impact_model_name(&self) -> &'static str {
+        self.impact_model.name()
     }
 
     /// Returns a copy with the masking and strictness flags overridden.

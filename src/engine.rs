@@ -561,6 +561,7 @@ fn normalize_orders(orders: Vec<Order>) -> Result<Vec<Order>, EngineError> {
 mod tests {
     use super::*;
     use crate::time::DAY;
+    use crate::types::ImpactModel;
 
     fn bar(ts: i64, open: f64, close: f64, version: u32, published_at: i64) -> Bar {
         Bar {
@@ -691,6 +692,7 @@ mod tests {
             end_ts: None,
             masked: false,
             strict_future_access: true,
+            impact_model: ImpactModel::Linear,
         };
         let result = run(&mut BuyAndHold, store, &config).unwrap();
         assert_eq!(result.trades.len(), 1);
@@ -717,6 +719,7 @@ mod tests {
             end_ts: None,
             masked: false,
             strict_future_access: true,
+            impact_model: ImpactModel::Linear,
         };
         let result = run(&mut TwoAssetBalanced, store, &config).unwrap();
         // Both callbacks at the first timestamp emit the same two targets.
@@ -745,6 +748,7 @@ mod tests {
             end_ts: None,
             masked: false,
             strict_future_access: true,
+            impact_model: ImpactModel::Linear,
         };
         let result = run(&mut TwoAssetBalanced, store, &config).unwrap();
         assert_eq!(result.trades.len(), 2);
@@ -769,6 +773,7 @@ mod tests {
             end_ts: None,
             masked: false,
             strict_future_access: true,
+            impact_model: ImpactModel::Linear,
         };
         let error = run(&mut Cheater, store, &config).unwrap_err();
         assert!(matches!(error, EngineError::FutureAccess { .. }));
@@ -788,6 +793,7 @@ mod tests {
             end_ts: None,
             masked: false,
             strict_future_access: true,
+            impact_model: ImpactModel::Linear,
         };
         let error = run(&mut SwallowsTheError, store, &config).unwrap_err();
         assert!(matches!(error, EngineError::FutureAccess { .. }));
@@ -807,6 +813,7 @@ mod tests {
             end_ts: None,
             masked: false,
             strict_future_access: true,
+            impact_model: ImpactModel::Linear,
         };
         let error = run(&mut ResearchCheater, store, &config).unwrap_err();
         assert!(matches!(error, EngineError::FutureAccess { .. }));
@@ -826,6 +833,7 @@ mod tests {
             end_ts: None,
             masked: true,
             strict_future_access: false,
+            impact_model: ImpactModel::Linear,
         };
         let result = run(&mut Cheater, store, &config).unwrap();
         assert!(result.data_accesses.iter().all(|access| access.future));
@@ -853,6 +861,7 @@ mod tests {
             end_ts: None,
             masked: false,
             strict_future_access: true,
+            impact_model: ImpactModel::Linear,
         };
         let a = run(
             &mut BuyAndHold,
@@ -886,6 +895,7 @@ mod tests {
             end_ts: Some(11 * DAY),
             masked: false,
             strict_future_access: true,
+            impact_model: ImpactModel::Linear,
         };
         let result = run(&mut NeverTrades, store, &config).unwrap();
         assert_eq!(result.metrics.n_bars, 0);

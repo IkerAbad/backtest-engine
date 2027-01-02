@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use crate::time::{format_date, format_timestamp};
-use crate::types::{BacktestResult, EquityPoint};
+use crate::types::{BacktestResult, EquityPoint, ImpactModel};
 
 /// Renders a self-contained HTML report.
 ///
@@ -163,11 +163,16 @@ pub fn render(
         "Spread",
         &format!("{:.4} bps (half per side)", result.config.spread_bps),
     );
+    // The linear wording is part of the published report hashes.
+    let impact = match result.config.impact_model {
+        ImpactModel::Linear => "",
+        ImpactModel::SquareRoot => ", square root of participation",
+    };
     kv(
         &mut out,
         "Slippage",
         &format!(
-            "{:.4} bps at 100% participation",
+            "{:.4} bps at 100% participation{impact}",
             result.config.slippage_bps_at_full_volume
         ),
     );

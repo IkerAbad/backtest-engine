@@ -11,7 +11,7 @@ is reproduced against a future-masked replay before an HTML report is written.
 - Point-in-time store with row versioning: a revision published at `T+2d` is invisible at `T`.
 - Strategies receive one bar at a time; the default data view is bounded by the clock.
 - A detector runs the same strategy twice, once with the future masked, and fails on any difference.
-- Configurable commission, spread and volume-proportional slippage.
+- Configurable commission, spread and slippage, linear or square-root in volume participation.
 - Walk-forward folds with non-overlapping train and test windows.
 - Real-data case study: 10 years of SPY, walk-forward, buy-and-hold comparison and a subtle
   full-sample look-ahead strategy that the detector catches.
@@ -218,12 +218,33 @@ All parameters are on `EngineConfig`:
 | `commission_bps` | 1.0 | `notional * bps / 10_000` |
 | `commission_fixed` | 0.0 | fixed cash per fill |
 | `spread_bps` | 2.0 | half the spread on each side, embedded in the fill price |
-| `slippage_bps_at_full_volume` | 100.0 | `bps * (quantity / bar_volume)`, linear in participation |
+| `slippage_bps_at_full_volume` | 100.0 | `bps * f(quantity / bar_volume)` |
+| `impact_model` | `"linear"` | `f(x) = x`, or `f(x) = sqrt(x)` with `"sqrt"` |
 
 For a buy, the fill price is `open * (1 + (spread_bps/2 + slippage_bps)/10_000)`; a sell uses the
 same expression with a negative sign. Commission, spread and slippage are tracked separately and
 reported in cash and in basis points of initial capital. Execution is at the **next bar's open**,
 with that bar's volume used for impact. Fractional shares are allowed.
+
+### Square-root impact
+
+`EngineConfig(impact_model="sqrt")`, or `--impact-model sqrt` on the command line, replaces the
+linear term with the square root of participation, the shape usually reported for large orders. Both
+models charge the same at 100% participation. Below that the square root charges more: at 1% of the
+bar's volume it costs 10% of the parameter instead of 1%. The coefficient is a constant that you
+choose; it is not scaled by volatility or calibrated to any market. The same
+`slippage_bps_at_full_volume` therefore means a much heavier cost for small orders, so compare the
+two models as a stress test, not as two estimates of one number.
+
+Same data and strategy as the table below, 100 bps at full participation:
+
+| Metric | Linear (default) | Square root |
+|---|---:|---:|
+| Total return | 78.7343% | 68.7863% |
+| Sharpe ratio | 1.5707 | 1.4235 |
+| Max drawdown | -10.5556% | -12.0092% |
+| Fills | 168 | 169 |
+| Total cost | 26,580.07 (265.80 bps) | 102,112.78 (1021.13 bps) |
 
 ## Example results
 
@@ -425,7 +446,7 @@ src/
   engine.rs     queue loop, clock, portfolio, order sizing, fills
   store.rs      point-in-time store, CSV parser, versioning, data hash
   queue.rs      min-heap ordered by (timestamp, symbol)
-  costs.rs      commission / spread / volume-proportional slippage
+  costs.rs      commission / spread / linear or square-root slippage
   metrics.rs    return, volatility, Sharpe, drawdown, turnover, costs
   report.rs     deterministic self-contained HTML + inline SVG
   types.rs      Bar, Order, Trade, Decision, DataAccess, EngineConfig, result
@@ -473,8 +494,9 @@ HTML reporting, deterministic hashing.
 Out of scope: broker connections, paid data, portfolio optimisation, margin/borrow costs, dividend
 cash flows (the real prices are already total-return adjusted), corporate actions, taxes, intraday calendars and survivorship-bias-free universe construction. The
 synthetic sample has one symbol; the real-data multi-asset case covers two. The engine supports
-arbitrary symbols and the portfolio accounting is per asset. Slippage is linear in participation, not
-a square-root impact model. The real-data CSVs are snapshots from Yahoo Finance and are used for
+arbitrary symbols and the portfolio accounting is per asset. Market impact, linear or square-root,
+uses the volume of the fill bar and one constant coefficient for every symbol; it has no volatility
+scaling, decay or memory between fills. The real-data CSVs are snapshots from Yahoo Finance and are used for
 research; check the provider's terms before commercial redistribution. A strategy that loads its own
 DataFrame and precomputes full-sample indicators outside `ctx` is outside the detector's reach. This
 is research software, not investment advice.

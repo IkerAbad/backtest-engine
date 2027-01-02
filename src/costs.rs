@@ -1,4 +1,4 @@
-use crate::types::EngineConfig;
+use crate::types::{EngineConfig, ImpactModel};
 
 /// Result of pricing one market order.
 #[derive(Clone, Debug, PartialEq)]
@@ -12,20 +12,23 @@ pub struct ExecutionCost {
     pub slippage_cost: f64,
 }
 
-/// Linear cost model.
+/// Cost model with linear (default) or square-root market impact.
 ///
 /// * commission: `fixed + bps * notional / 10_000`
 /// * spread: half of `spread_bps` is paid on each side
-/// * slippage: `slippage_bps_at_full_volume * (quantity / bar_volume)`
+/// * slippage: `slippage_bps_at_full_volume * f(quantity / bar_volume)`
 ///
-/// The last term is the "proportional to volume" rule: trading 1% of a bar's
-/// volume costs 1% of the full-volume impact parameter.
+/// With `ImpactModel::Linear`, `f(x) = x`: trading 1% of a bar's volume costs
+/// 1% of the full-volume impact parameter. With `ImpactModel::SquareRoot`,
+/// `f(x) = sqrt(x)`: the same trade costs 10% of it. Both charge the full
+/// parameter at 100% participation.
 #[derive(Clone, Debug)]
 pub struct CostModel {
     pub commission_bps: f64,
     pub commission_fixed: f64,
     pub spread_bps: f64,
     pub slippage_bps_at_full_volume: f64,
+    pub impact_model: ImpactModel,
 }
 
 impl CostModel {
@@ -35,6 +38,7 @@ impl CostModel {
             commission_fixed: config.commission_fixed,
             spread_bps: config.spread_bps,
             slippage_bps_at_full_volume: config.slippage_bps_at_full_volume,
+            impact_model: config.impact_model,
         }
     }
 
@@ -56,7 +60,11 @@ impl CostModel {
         let notional = absolute * reference_price;
         let participation = absolute / bar_volume;
         let half_spread_bps = self.spread_bps / 2.0;
-        let slippage_bps = self.slippage_bps_at_full_volume * participation;
+        let impact = match self.impact_model {
+            ImpactModel::Linear => participation,
+            ImpactModel::SquareRoot => participation.sqrt(),
+        };
+        let slippage_bps = self.slippage_bps_at_full_volume * impact;
         let price = reference_price * (1.0 + side * (half_spread_bps + slippage_bps) / 10_000.0);
         let commission = self.commission_fixed + self.commission_bps * notional / 10_000.0;
         let spread_cost = notional * half_spread_bps / 10_000.0;
@@ -81,7 +89,48 @@ mod tests {
             commission_fixed: 2.0,
             spread_bps: 10.0,
             slippage_bps_at_full_volume: 100.0,
+            impact_model: ImpactModel::Linear,
         }
+    }
+
+    fn square_root() -> CostModel {
+        CostModel {
+            impact_model: ImpactModel::SquareRoot,
+            ..model()
+        }
+    }
+
+    #[test]
+    fn square_root_slippage_follows_the_root_of_participation() {
+        // 25% participation -> sqrt = 0.5 -> 50 bps slippage, plus 5 bps half-spread.
+        let cost = square_root().execute(100.0, 250.0, 1_000.0);
+        assert!((cost.price - 100.55).abs() < 1e-12);
+        assert!((cost.slippage_cost - 125.0).abs() < 1e-9);
+        let sell = square_root().execute(100.0, -250.0, 1_000.0);
+        assert!((sell.price - 99.45).abs() < 1e-12);
+    }
+
+    #[test]
+    fn quadrupling_the_size_doubles_square_root_impact() {
+        let small = square_root().execute(100.0, 10.0, 1_000.0);
+        let large = square_root().execute(100.0, 40.0, 1_000.0);
+        let small_bps = small.slippage_cost / small.notional;
+        let large_bps = large.slippage_cost / large.notional;
+        assert!((large_bps - 2.0 * small_bps).abs() < 1e-15);
+    }
+
+    #[test]
+    fn both_impact_models_agree_at_full_participation() {
+        let linear = model().execute(100.0, 1_000.0, 1_000.0);
+        let root = square_root().execute(100.0, 1_000.0, 1_000.0);
+        assert_eq!(linear, root);
+    }
+
+    #[test]
+    fn square_root_impact_is_larger_below_full_volume_and_smaller_above() {
+        let cost = |model: CostModel, quantity| model.execute(100.0, quantity, 1_000.0);
+        assert!(cost(square_root(), 10.0).slippage_cost > cost(model(), 10.0).slippage_cost);
+        assert!(cost(square_root(), 4_000.0).slippage_cost < cost(model(), 4_000.0).slippage_cost);
     }
 
     #[test]
@@ -126,6 +175,7 @@ mod tests {
             commission_fixed: 0.0,
             spread_bps: 0.0,
             slippage_bps_at_full_volume: 0.0,
+            impact_model: ImpactModel::SquareRoot,
         };
         let cost = model.execute(42.0, 123.0, 10.0);
         assert_eq!(cost.price, 42.0);

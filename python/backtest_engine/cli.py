@@ -61,6 +61,7 @@ def _config(args: argparse.Namespace) -> EngineConfig:
         spread_bps=float(args.spread_bps),
         slippage_bps_at_full_volume=float(args.slippage_bps),
         periods_per_year=int(args.periods_per_year),
+        impact_model=str(args.impact_model),
     )
     if bool(args.no_costs):
         config = config.without_costs()
@@ -110,6 +111,12 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--commission-bps", type=float, default=1.0)
     parser.add_argument("--spread-bps", type=float, default=2.0)
     parser.add_argument("--slippage-bps", type=float, default=100.0)
+    parser.add_argument(
+        "--impact-model",
+        choices=["linear", "sqrt"],
+        default="linear",
+        help="slippage grows with participation (linear) or its square root",
+    )
     parser.add_argument("--periods-per-year", type=int, default=252)
     parser.add_argument(
         "--no-costs",
